@@ -40,9 +40,11 @@ with sync_playwright() as pw:
         click('#reject')
         pg.wait_for_function('!!navigator.serviceWorker.controller',timeout=60000)
         assert not ga
-        click('#settings');click('#yesGA');click('#close')
+        click('#settings')
+        with pg.expect_request('https://www.googletagmanager.com/**'):
+            click('#yesGA')
+        click('#close')
         pg.wait_for_function('!!window.dataLayer')
-        pg.wait_for_timeout(200)
         assert len(ga)==1 and ga[0].endswith('G-TFETQKRHR4')
         click('#settings');click('#noGA');click('#close')
         assert pg.evaluate("window['ga-disable-G-TFETQKRHR4']===true")
@@ -61,6 +63,8 @@ with sync_playwright() as pw:
         save('Vivienda B')
         click('#saved')
         checks=pg.locator('#content input[type=checkbox]')
+        # El diálogo se abre antes de recibir la lista asíncrona de IndexedDB.
+        checks.nth(1).wait_for(state='visible')
         assert checks.count()==2
         checks.nth(0).check();checks.nth(1).check()
         click('#content .primary')
@@ -77,7 +81,8 @@ with sync_playwright() as pw:
         click('#content .item');ready()
         click('#toBar');ready()
         assert pg.input_value('#time')=='14:15' and pg.input_value('#date')=='2026-12-21'
-        click('#saved');assert 'Vivienda A' not in pg.inner_text('#content');click('#close')
+        click('#saved');pg.wait_for_selector('#content p')
+        assert 'Vivienda A' not in pg.inner_text('#content');click('#close')
         click('#near');pg.wait_for_selector('#nearRows .item');click('#nearRows .item');ready()
         save('Terraza C')
         click('#scanBtn')
