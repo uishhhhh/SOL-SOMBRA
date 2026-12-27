@@ -17,3 +17,22 @@ Componentes de terceros (con sus propias licencias, no cubiertos por este aviso)
   bajo licencia ODbL — https://www.openstreetmap.org/copyright
 - Leaflet: © Volodymyr Agafonkin y colaboradores, licencia BSD-2-Clause
 - Android Browser Helper / Bubblewrap (app Android): © Google, Apache-2.0
+
+
+- Texto de la licencia de Leaflet en vendor/LEAFLET-LICENSE.txt.
+- Callejero, censo y arbolado transformados del Ayuntamiento de Madrid.
+  Fuentes y fechas en datos/fuentes.json. Condiciones de reutilización en
+  https://datos.madrid.es/pages/condiciones-generales-ayuntamiento-de-madrid
+- Modelos solares derivados de datos INSPIRE de la Dirección General del
+  Catastro, Ministerio de Hacienda, titular de la información original.
+  Los modelos de alturas son estimaciones sin validez catastral.
+  https://www.catastro.hacienda.gob.es/webinspire/documentos/Licencia.pdf
+- datos/bares-santiago.bin es una base independiente de lugares derivada de
+  © colaboradores de OpenStreetMap. Se distribuye bajo ODbL 1.0.
+  https://opendatacommons.org/licenses/odbl/1-0/
+  El extracto y su transformación están disponibles en este repositorio.
+- Alturas municipales del Geoportal del Ayuntamiento de Madrid, CartoCiudad,
+  relieve MDT05 y ortofotos PNOA del IGN/CNIG y previsión de Open-Meteo,
+  con su respectiva atribución y bajo CC BY 4.0 según las fuentes indicadas.
+  https://creativecommons.org/licenses/by/4.0/
+

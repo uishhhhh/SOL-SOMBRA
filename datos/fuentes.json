@@ -1,0 +1,44 @@
+{
+  "streets": {
+    "url": "https://datos.madrid.es/dataset/213605-0-callejero-oficial-madrid/resource/213605-4-callejero-oficial-madrid-csv/download/213605-4-callejero-oficial-madrid-csv.csv",
+    "actualizado": "2026-12-21"
+  },
+  "terraces": {
+    "url": "https://datos.madrid.es/dataset/200085-0-censo-locales/resource/200085-6-censo-locales/download/200085-6-censo-locales.csv",
+    "actualizado": "2026-12-27"
+  },
+  "bars": {
+    "url": "https://datos.madrid.es/dataset/200085-0-censo-locales/resource/200085-5-censo-locales/download/200085-5-censo-locales.csv",
+    "actualizado": "2026-12-27"
+  },
+  "arbol": {
+    "url": "https://datos.madrid.es/dataset/300761-0-arbolado-especies/resource/300761-8-arbolado-especies/download/300761-6-arbolado-especies.csv",
+    "actualizado": "2026-07-09"
+  },
+  "zonas": [
+    "620_-48",
+    "620_-49",
+    "620_-50",
+    "620_-51",
+    "621_-48",
+    "621_-49",
+    "621_-50",
+    "621_-51",
+    "622_-48",
+    "622_-49",
+    "622_-50",
+    "622_-51",
+    "622_-52",
+    "623_-49",
+    "623_-50",
+    "623_-51"
+  ],
+  "conteo": {
+    "vias": 8565,
+    "numeros": 198772,
+    "locales": 15475,
+    "terrazas": 6144,
+    "arboles": 784790
+  },
+  "origen": "Ayuntamiento de Madrid. Extractos transformados. https://datos.madrid.es/pages/condiciones-generales-ayuntamiento-de-madrid"
+}
