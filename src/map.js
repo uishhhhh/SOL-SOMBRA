@@ -1,4 +1,4 @@
-import {ll,xy,edges,scale} from './geometry.js';
+import {ll,xy,edges,scale,ground,shadowSection} from './geometry.js';
 import {sin,cos,rad} from './solar.js';
 export const latLng=([x,y])=>[y,x], coords=({lat,lng})=>[lng,lat];
 export const map=L.map('map',{zoomControl:false,preferCanvas:true,maxZoom:19,minZoom:3});
@@ -51,26 +51,31 @@ export function pin(p,move){
     .on('dragend',e=>move(coords(e.target.getLatLng().wrap()))).addTo(pins);
 }
 let current;
-export function draw(s,t,pos){
-  current=s&&t?{s,t,pos}:null;
+export function draw(s,t,pos,height=null,state=null){
+  current=s&&t?{s,t,pos,height,state}:null;
   paint();
 }
 function paint(){
   field.hidden=true;graphics.clearLayers();
   const key=document.getElementById('key');key.hidden=true;
+  const dot=document.querySelector('#map .point i');
+  const color=({sun:'#ffc138',shade:'#337ce8',back:'#337ce8',night:'#454c61',unknown:'#999'})[current?.state];
+  if(dot)dot.style.backgroundColor=color||'';
   if(!current||map.getZoom()<13)return;
-  const {s,t,pos}=current;
+  const {s,t,pos,height,state}=current;
   const center=latLng(s.center),origin=map.latLngToLayerPoint(center),factor=256*2**map.getZoom()/(360*scale(s.center)[0]);
   const range=s.radius-Math.max(...xy(s,t.p).map(Math.abs));
   const radius=Math.min(145,Math.max(1,range*.72)),r=radius*factor,px=Math.min(devicePixelRatio||1,2,900/r);
   const [x,y]=xy(s,t.p),ox=origin.x+x*factor,oy=origin.y-y*factor;
   if(t.wall)L.polyline(t.wall.line.map(latLng),{color:'#ff9d24',weight:6,interactive:false}).addTo(graphics);
-  if(t.moved>1)L.circleMarker(latLng(t.p),{radius:5,weight:1.5,color:'#fff',fillColor:'#f88734',fillOpacity:1,interactive:false}).addTo(graphics);
+  if(t.moved>1)L.circleMarker(latLng(t.p),{radius:7,weight:2,color:'#fff',fillColor:color||'#f88734',fillOpacity:1,interactive:false}).addTo(graphics);
   if(t.az!=null){
     const q=ll(s,[x+12*sin(t.az),y+12*cos(t.az)]);
     L.polyline([latLng(t.p),latLng(q)],{color:'#f88734',weight:4,interactive:false}).addTo(graphics);
   }
-  if(pos.alt<=.5)return;
+  if(pos.alt<.5)return;
+  const z=ground(s,[x,y])+(height??0);
+  key.lastChild.textContent=height==null?'Sombra en calle':'Sombra a '+height.toLocaleString('es-ES')+' m';
   const sol=latLng(ll(s,[x+62*sin(pos.az),y+62*cos(pos.az)]));
   L.polyline([latLng(t.p),sol],{color:'#f5ad26',weight:2.5,dashArray:'4 6',interactive:false}).addTo(graphics);
   L.circleMarker(sol,{radius:6,color:'#fff6c1',weight:2,fillColor:'#ffb42c',fillOpacity:1,interactive:false}).addTo(graphics);
@@ -96,7 +101,10 @@ function paint(){
   ctx.fillStyle='#337ce8';
   const dx=-sin(pos.az)/Math.tan(pos.alt*rad),dy=-cos(pos.az)/Math.tan(pos.alt*rad);
   for(const b of s.blocks){
-    const ax=b.h*dx,ay=b.h*dy, bx=b.min*dx,by=b.min*dy;
+    const section=shadowSection(b,z);
+    if(!section)continue;
+    const {top,bottom}=section;
+    const ax=top*dx,ay=top*dy,bx=bottom*dx,by=bottom*dy;
     const [l,d,h,u]=b.box;
     if(l+Math.min(ax,0)>x+radius||d+Math.min(ay,0)>y+radius||h+Math.max(ax,0)<x-radius||u+Math.max(ay,0)<y-radius)continue;
     polygon(b.rings,ax,ay);
@@ -110,7 +118,7 @@ function paint(){
   const dark=document.documentElement.dataset.theme==='eclipse';
   ctx.fillStyle=dark?'#26344c':'#d7d4ca';ctx.strokeStyle=dark?'#8094b5':'#86827a';ctx.lineWidth=.85/factor;
   for(const b of s.blocks){
-    if(b.min>.5)continue;
+    if(b.roof<=z||b.base+b.min>z+.5)continue;
     const [l,d,h,u]=b.box;
     if(l>x+radius||h<x-radius||d>y+radius||u<y-radius)continue;
     polygon(b.rings);ctx.stroke();
@@ -137,4 +145,3 @@ export function highlight(p,r,rows,want,choose){
     layer.on('click',()=>choose(row)).addTo(output);
   }
 }
-
