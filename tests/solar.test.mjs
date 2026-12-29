@@ -155,3 +155,25 @@ test('Los paquetes de obstáculos se descomprimen y cubren la Puerta del Sol',()
   const s=fixture(out),w=walls(s,[0,0]);
   assert.ok(w&&w.distance<20&&w.height>0);
 });
+
+import {shadowSection} from '../src/geometry.js';
+test('Madrid 29/12, 13:25. Calle en sombra y ventana SO al sol',()=>{
+  const pos=sun(Date.parse('2026-12-29T12:25:00Z'),p);
+  assert.equal(Math.round(pos.az),182);
+  assert.equal(Math.round(pos.alt),26);
+  const s=fixture(),b=s.blocks[0],tan=Math.tan(pos.alt*Math.PI/180);
+  for(const height of [0,1.5,10.5,19,21]){
+    const length=(shadowSection(b,height)?.top??0)/tan;
+    const state=stateAt(profile(s,p,height,242),pos);
+    assert.equal(state,length*Math.abs(Math.cos(pos.az*Math.PI/180))>=30?'shade':'sun');
+    if(height===0)assert.equal(state,'shade');
+    if(height===10.5)assert.equal(state,'sun');
+  }
+  assert.equal(stateAt(profile(s,p,10.5,0),pos),'back');
+});
+test('Cota del terreno y volúmenes elevados',()=>{
+  const b={base:610,min:4,roof:625};
+  assert.deepEqual(shadowSection(b,609),{bottom:5,top:16});
+  assert.deepEqual(shadowSection(b,620),{bottom:0,top:5});
+  assert.equal(shadowSection(b,625),null);
+});
