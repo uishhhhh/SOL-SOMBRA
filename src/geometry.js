@@ -109,3 +109,8 @@ export function pavement(s,w,offset=2){
   return ll(s,w.q);
 }
 
+// Sección de un volumen por encima del plano horizontal del observador.
+export function shadowSection(b,z){
+  if(b.roof<=z)return null;
+  return {top:b.roof-z,bottom:Math.max(0,b.base+b.min-z)};
+}

@@ -210,7 +210,7 @@ function render(){
   $('dial').setAttribute('aria-label','Azimut '+Math.round(pos.az)+' grados, elevación '+Math.round(pos.alt)+' grados');
   text('address',name||(home()?'Vivienda':'Terraza'));
   text('options',home()?('Planta '+floor+' · '+height.toLocaleString('es-ES')+' m · '+angle(az??data?.t.az)):(terrace||'Mesa y tiempo previsto'));
-  let main,sub,style='',conf=$('confidence');conf.hidden=true;
+  let main,sub,state=null,style='',conf=$('confidence');conf.hidden=true;
   if(!p){
     main=home()?'Elige una fachada':'Elige una terraza';
     sub=home()?'Busca un portal o toca el mapa.':'Busca un bar o marca tu mesa en el mapa.';
@@ -228,10 +228,11 @@ function render(){
     const d=why(pos),dayData=data.day;
     const active=dayData.spans.find(x=>x.start<=index&&x.end>index);
     const next=dayData.spans.find(x=>x.start>index&&x.type==='sun');
+    state=d.state;
     style=d.state==='sun'?'sun':d.state==='night'?'':'shade';
     if(home()){
-      main='≈ '+duration(dayData.total)+' de sol';
-      sub='Ventana · '+labels[d.state].toLowerCase()+'  /  Calle · '+labels[stateAt(data.street,pos)].toLowerCase();
+      main=d.state==='night'?'De noche':d.state==='back'?'Sol detrás de la fachada':'Ventana '+labels[d.state].toLowerCase();
+      sub='≈ '+duration(dayData.total)+' de sol en el día · Calle '+labels[stateAt(data.street,pos)].toLowerCase();
     }else{
       main=d.state==='sun'?'Al sol':labels[d.state];
       const nextState=dayData.spans.find(x=>x.start===active?.end);
@@ -250,13 +251,13 @@ function render(){
     conf.onclick=()=>confidence(d);
   }
   text('mainText',main);$('mainText').className=style;text('subText',sub);
-  if(!scan)draw(area,data?.t,pos);
+  if(!scan)draw(area,state?data.t:null,pos,home()?height:null,state);
 }
 
 
 function confidence(d){
   const u=data.t;
-  show('Fiabilidad de la estimación','<p>Confianza '+d.level+' para la hora seleccionada.</p>'+
+  show('Fiabilidad de la estimación','<p>El mapa proyecta las sombras de edificios en un plano horizontal a la altura elegida. El resultado puntual también tiene en cuenta la orientación de la ventana cuando procede, el relieve disponible y la vegetación si está activada.</p><p>Confianza '+d.level+' para la hora seleccionada.</p>'+
     d.reasons.map(r=>'<p class="card">'+escape(r)+'</p>').join('')+
     '<p>'+escape(area.source)+' · '+area.blocks.length+' partes de edificio · alcance de consulta '+area.radius+' m.</p>'+
     '<p>'+data.pr.count+' volúmenes a menos de 150 m. Hay '+data.pr.estimated+' con altura por plantas y '+data.pr.defaults+' con altura supuesta.</p>'+
@@ -753,4 +754,3 @@ function init(){
   }
 }
 init();
-
