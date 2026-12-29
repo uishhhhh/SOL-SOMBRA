@@ -177,3 +177,34 @@ test('Cota del terreno y volúmenes elevados',()=>{
   assert.deepEqual(shadowSection(b,620),{bottom:0,top:5});
   assert.equal(shadowSection(b,625),null);
 });
+
+test('Bares por nombre en España, filtro voluntario y búsqueda local sin red',async t=>{
+  const {search,nearby}=await import('../src/search.js');
+  const {gzipSync}=await import('node:zlib');
+  const signal=new AbortController().signal;
+  const remote=(city,countrycode,coordinates)=>({properties:{name:'Café Ámbar',city,countrycode,osm_value:'cafe'},geometry:{coordinates}});
+  let offline=false;
+  t.mock.method(globalThis,'fetch',async url=>{
+    if(url.startsWith('./datos/')){
+      const data=url.includes('santiago')?{lugares:[['Café do Río','',4288060,-854490,'café','']]}:[['Café Ámbar','',4041658,-370379,'café','Censada']];
+      return new Response(gzipSync(JSON.stringify(data)));
+    }
+    if(offline)throw Error('offline');
+    const u=new URL(url);
+    assert.equal(u.hostname,'photon.komoot.io');
+    assert.ok(u.searchParams.getAll('osm_tag').includes('amenity:bar'));
+    return Response.json({features:[remote('Madrid','ES',p),remote('Sevilla','ES',[-5.99,37.39]),remote('Faro','PT',[-7.93,37.01])]});
+  });
+  const find=(q,city='')=>search(q,'bar',p,city,signal);
+  const hits=await find('ambar');
+  assert.equal(hits.length,2);
+  assert.equal(hits[0].terrace,'Censada');
+  assert.match(hits[1].detail,/Sevilla/);
+  assert.equal((await find('ambar','Sevilla')).length,1);
+  assert.equal((await nearby(p,500,signal)).length,1);
+  offline=true;
+  const local=await find('bar rio, Santiago de Compostela');
+  assert.equal(local[0].name,'Café do Río');
+  assert.ok(local.partial);
+  assert.deepEqual(await search('ambar','bar',p,'',AbortSignal.abort()),[]);
+});
