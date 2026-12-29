@@ -1,5 +1,5 @@
 // Una versión coherente por sesión. No tocar otras aplicaciones del mismo origen.
-const NAME='sol-sombra-2.0.0', OLD=['terraza-app-v3','terraza-tiles-v2'];
+const NAME='sol-sombra-2.0.1', OLD=['terraza-app-v3','terraza-tiles-v2'];
 const PAGE='./terraza-sol-sombra.html';
 const CORE=['./','./index.html',PAGE,'./manifest.json','./vendor/leaflet.js','./vendor/leaflet.css',
   ...['app.js','compute.js','engine.js','geometry.js','map.js','providers.js','search.js','solar.js','storage.js','worker.js','style.css'].map(n=>'./src/'+n)];
