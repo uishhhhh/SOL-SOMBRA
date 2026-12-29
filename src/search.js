@@ -116,14 +116,66 @@ async function osmPlaces(p,r,signal){
   });
 }
 let lastNearby,santiagoPlaces;
+async function compostelaPlaces(){
+  santiagoPlaces??=(await localFile('bares-santiago')).lugares.map(([name,detail,a,b,kind,terrace])=>({
+    name,detail:[detail,'© OpenStreetMap'].filter(Boolean).join(' · '),p:[b/1e5,a/1e5],kind,terrace,k:norm(name)
+  }));
+  return santiagoPlaces;
+}
+const cleanName=s=>norm(s).replace(/^(?:bar|cafe|cafeteria|restaurante|cerveceria|pub|meson)\s+/,'');
+function nameScore(q,name){
+  const key=cleanName(q),label=cleanName(name);
+  if(!key||!label)return 90;
+  const n=Math.min(score(norm(q),norm(name)),score(key,label));
+  if(n<=3)return n;
+  const words=label.split(' ');
+  return key.split(' ').every(k=>words.some(w=>w.startsWith(k)))?3:90;
+}
+const kinds=['bar','pub','cafe','restaurant','biergarten','fast_food','ice_cream'];
+async function nationalPlaces(q,city,signal){
+  const args=new URLSearchParams({q:[q,city].filter(Boolean).join(', '),limit:40,bbox:'-18.5,27.5,4.5,44'});
+  for(const kind of kinds)args.append('osm_tag','amenity:'+kind);
+  const {features}=await fetchData('https://photon.komoot.io/api/?'+args,signal,5500);
+  const out=[];
+  for(const {properties:t,geometry:g} of features){
+    if(t.countrycode?.toUpperCase()!=='ES'||!t.name||!kinds.includes(t.osm_value))continue;
+    const town=t.city||t.locality||t.district;
+    if(city&&![t.city,t.locality,t.district,t.county].some(v=>norm(v)===norm(city)))continue;
+    const key=town?norm(q).replace(' '+norm(town),''):q;
+    out.push({p:g.coordinates,name:t.name,kind:'local',rank:Math.min(4,nameScore(key,t.name)),
+      detail:[[t.street,t.housenumber].filter(Boolean).join(' '),town,t.state,'© OpenStreetMap'].filter(Boolean).join(' · ')});
+  }
+  return out;
+}
+async function namedPlaces(q,center,city,signal,preview){
+  const found=[];
+  const tasks=[['Madrid',madridPlaces],['Santiago de Compostela',compostelaPlaces]].map(async ([town,get])=>{
+    if(city&&norm(city)!==norm(town))return;
+    const key=norm(q).replace(' '+norm(town),'').replace(town==='Madrid'?/ madrid$/:/ santiago$/,'').trim();
+    const rows=await get();
+    if(signal.aborted||!key)return;
+    for(const o of rows){
+      const n=nameScore(key,o.k);
+      if(n<=3)found.push({...o,kind:'local',rank:n,detail:[town,o.detail].filter(Boolean).join(' · ')});
+    }
+    if(found.length)preview?.(rank(found,center));
+  });
+  const remote=nationalPlaces(q,city,signal);
+  const [result]=await Promise.allSettled([remote,...tasks]);
+  if(signal.aborted)return [];
+  if(result.status==='fulfilled')found.push(...result.value);
+  if(result.status==='rejected'&&!city&&!found.length&&!madrid(center)){
+    try{found.push(...await nearby(center,1800,signal,q))}catch{}
+  }
+  const rows=rank(found,center);
+  if(result.status==='rejected')rows.partial=true;
+  return rows;
+}
 export async function nearby(p,r,signal,q=''){
   let data;
   if(madrid(p))try{data=await madridPlaces()}catch{}
   if(dist(p,[-8.5449,42.8806])+r<=5500)try{
-    santiagoPlaces??=(await localFile('bares-santiago')).lugares.map(([name,detail,a,b,kind,terrace])=>({
-      name,detail:[detail,'© OpenStreetMap'].filter(Boolean).join(' · '),p:[b/1e5,a/1e5],kind,terrace,k:norm(name)
-    }));
-    data=santiagoPlaces;
+    data=await compostelaPlaces();
   }catch{}
   if(!data&&geoKey())try{data=await geo(q,p,true,r,signal)}catch{}
   if(!data){
@@ -141,11 +193,31 @@ export async function nearby(p,r,signal,q=''){
   }
   return matches.sort((a,b)=>a.rank-b.rank||a.d-b.d);
 }
-export async function search(q,mode,center,city,signal){
-  const isMadrid=norm(city)==='madrid'||/\bmadrid\b/.test(norm(q));
+export async function search(q,mode,center,city,signal,preview){
+  const isMadrid=norm(city)==='madrid'||!city&&/\bmadrid\b/.test(norm(q));
   if(mode==='bar'){
-    const list=await nearby(center,madrid(center)?50000:1800,signal,q).catch(()=>[]);
-    if(list.length)return rank(list,center);
+    const list=await namedPlaces(q,center,city,signal,preview);
+    if(list.length||signal.aborted)return list;
+    const addresses=await carto(q,center,city,signal).catch(err=>{
+      if(list.partial)throw err;
+      return [];
+    });
+    addresses.partial=list.partial;
+    addresses.addresses=true;
+    return addresses;
+  }
+  if(!city&&!isMadrid){
+    // Combinar el callejero local con los resultados nacionales, incluso sin conexión.
+    const local=madridSearch(q,center).then(rows=>{
+      if(rows.length&&!signal.aborted)preview?.(rows);
+      return rows;
+    }).catch(()=>[]);
+    const remote=geoKey()?geo(q,center,false,0,signal).then(rows=>rows.length?rows:carto(q,center,'',signal)).catch(()=>carto(q,center,'',signal)):carto(q,center,'',signal);
+    const [names,other]=await Promise.allSettled([local,remote]);
+    if(signal.aborted)return [];
+    if(other.status==='rejected'&&!names.value.length)throw other.reason;
+    const rows=other.value||[];
+    return [...rank([...names.value,...rows],center),...rows.filter(r=>r.resolve)];
   }
   if(isMadrid){
     try{
@@ -154,10 +226,6 @@ export async function search(q,mode,center,city,signal){
     }catch{}
   }
   if(signal.aborted)return [];
-  if(!city&&geoKey())try{
-    const options=await geo(q,center,false,0,signal);
-    if(options.length)return rank(options,center);
-  }catch{}
   return carto(q,center,city||(/\bmadrid\b/.test(norm(q))?'Madrid':''),signal);
 }
 export async function weather(p,day,tz,signal){
