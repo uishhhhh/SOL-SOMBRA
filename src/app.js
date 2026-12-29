@@ -54,7 +54,7 @@ function compute(s,c,action,signal,update){
   });
 }
 const startPoint=[-3.70379,40.41658],panel=$('panel');
-let mode=read('sys:mode')==='bar'?'bar':'home',city=read('sys:city','Madrid');
+let mode=read('sys:mode')==='bar'?'bar':'home',city=read('sys:scope',norm(read('sys:city'))==='madrid'?'':read('sys:city',''));
 let p=null,name='',terrace='',windowName='',az=null,manual=false,confirmed=false;
 let floor=pref('planta',2),height=pref('altura',7.5),veg=pref('arbol',false);
 let tz='Europe/Madrid',time=null,playing=null,data=null,area=null,fault='',loading=false,weatherJob;
@@ -89,8 +89,8 @@ function modalMode(){
   root.dataset.use=mode;
   $('toHome').setAttribute('aria-pressed',home());$('toBar').setAttribute('aria-pressed',!home());
   $('q').placeholder=home()?'Calle, nº y municipio':'Bar, café o restaurante';
-  text('municipality',city||'España');
-  $('municipality').title=city||'España · elige municipio';
+  text('municipality',city||'Toda España');
+  $('municipality').title=city||'Toda España · elige municipio';
   $('save').disabled=!p;$('shareBtn').disabled=!p;
 }
 function useMode(next){
@@ -128,7 +128,6 @@ function pick(point,label='',opts={}){
   if(time!==null&&tz!==newZone)time=instant(before.day,before.min,newZone);
   tz=newZone;
   if(opts.time!==undefined)time=opts.time;
-  if(!madrid(p)&&norm(city)==='madrid')setCity('');
   $('q').value=label;
   modalMode();size('mid');pin(p,drag);focus(p);refresh();
 }
@@ -369,7 +368,7 @@ async function weatherInfo(){
 }
 
 
-function setCity(value){city=value.trim();write('sys:city',city);text('municipality',city||'España');$('municipality').title=city||'España'}
+function setCity(value){city=value.trim();write('sys:scope',city);text('municipality',city||'Toda España');$('municipality').title=city||'Toda España'}
 function dismissSearch(){clearTimeout(searchTimer);searchJob?.abort();$('suggest').hidden=true;$('q').blur()}
 function historyList(){return pref('history:'+mode,[])}
 function remember(r){
@@ -384,7 +383,6 @@ async function selectResult(r){
     if(!r?.p)return notify('No se pudo situar la calle. Añade el número de portal.');
   }
   remember(r);
-  if(madrid(r.p)&&!city)setCity('Madrid');
   pick(r.p,r.name,{terrace:r.terrace,pin:r.pin});
 }
 function listResults(box,rs){
@@ -406,10 +404,16 @@ async function doSearch(){
   el.hidden=false;el.replaceChildren(node('p','Buscando…'));
   try{
     const c=norm(city)==='madrid'&&!madrid(center())?startPoint:center();
-    const results=await search(q,mode,c,city,job.signal);
+    const results=await search(q,mode,c,city,job.signal,rows=>{
+      if(job.signal.aborted)return;
+      listResults(el,rows);
+      el.append(node('p',home()?'Buscando más direcciones…':'Buscando más locales…'));
+    });
     if(job.signal.aborted)return;
     if(results.length)listResults(el,results);
-    else el.replaceChildren(node('p','Sin coincidencias. Comprueba el número o cambia el municipio.'));
+    else el.replaceChildren(node('p',home()?'Sin coincidencias. Comprueba el número o cambia el municipio.':'Sin locales. Prueba con el nombre y la localidad.'));
+    if(results.addresses&&results.length)el.prepend(node('p','Direcciones alternativas'));
+    if(results.partial)el.prepend(node('p','Búsqueda nacional no disponible. Resultados parciales.'));
     if(city)el.append(btn('Buscar en toda España',()=>{setCity('');doSearch()}));
   }catch{if(!job.signal.aborted)el.replaceChildren(node('p','No se pudo consultar el servicio.'),btn('Reintentar',doSearch))}
 }
@@ -417,14 +421,14 @@ $('q').onfocus=()=>{if(!$('q').value)recent();else $('q').select()};
 $('q').oninput=()=>{
   clearTimeout(searchTimer);searchJob?.abort();
   if($('q').value.trim().length<2)return recent();
-  searchTimer=setTimeout(doSearch,home()||madrid(center())?300:550);
+  searchTimer=setTimeout(doSearch,home()?300:650);
 };
 $('q').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();doSearch()}else if(e.key==='Escape')dismissSearch()};
 on('submit',doSearch);
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('.query'))dismissSearch()});
 on('municipality',()=>{
   dismissSearch();
-  show('Municipio de búsqueda','<label>Municipio<input id="city" maxlength="70" placeholder="Toda España" value="'+escape(city)+'"></label><p class="note">En Vivienda se limita el callejero al municipio. En Bares se usa el entorno del mapa. Puedes buscar una dirección para ir a otra ciudad.</p>');
+  show('Municipio de búsqueda','<label>Municipio<input id="city" maxlength="70" placeholder="Toda España" value="'+escape(city)+'"></label><p class="note">El municipio filtra las direcciones y los nombres de locales. El botón Cerca siempre busca alrededor del mapa.</p>');
   const choose=async v=>{
     setCity(v);close();$('q').value='';
     if(!city)return;
@@ -692,7 +696,7 @@ function settings(){
     '<p id="storageStatus"></p><details><summary>Proveedor opcional · Geoapify</summary><p>Solo para claves públicas de navegador restringidas a este origen. No introduzcas credenciales privadas. La clave se guarda en este dispositivo.</p><label>Clave pública de navegador<input id="api" type="password" maxlength="160" autocomplete="off" value="'+escape(geoKey())+'"></label><button id="applyKey">Guardar proveedor</button></details>'+
     '<h3>Fuentes y límites</h3><p class="mini">El sol directo se estima en exteriores. La posición aproximada de una entrada no identifica una ventana ni una mesa. La distancia es en línea recta. La búsqueda y las consultas de mapa, meteorología y edificios pueden transmitir a sus respectivos proveedores el texto de consulta o la zona seleccionada.</p>'+
     '<p class="mini">Origen de los datos · <a href="https://datos.madrid.es/pages/condiciones-generales-ayuntamiento-de-madrid">Ayuntamiento de Madrid</a>. <a href="./datos/fuentes.json" target="_blank">Fuentes y fechas del callejero, censo y arbolado</a>. Alturas estimadas del <a href="https://geoportal.madrid.es/IDEAM_WBGEOPORTAL/dataset.iam?id=ALTURAS_EDIFICIOS">Geoportal de Madrid</a> · 01/07/2026 · CC BY 4.0. Índices transformados para búsqueda y cálculo local.</p>'+
-    '<p class="mini">© <a href="https://www.openstreetmap.org/copyright">Colaboradores de OpenStreetMap</a> · ODbL. Consulta de edificios y lugares por Overpass. Geometría también a partir de <a href="https://www.catastro.hacienda.gob.es/webinspire/index.html">D. G. del Catastro · INSPIRE</a>, sin validez catastral. <a href="https://www.scne.es/productos.html#CartoCiudad">CC BY 4.0 CartoCiudad</a>. Ortofotos PNOA y terreno MDT05 derivado del PNOA-LiDAR © <a href="https://www.ign.es/">IGN</a> · CC BY 4.0. Predicción de <a href="https://open-meteo.com/">Open-Meteo</a> · CC BY 4.0. <a href="https://www.geoapify.com/">Powered by Geoapify</a> si está configurado. <a href="./vendor/LEAFLET-LICENSE.txt">Leaflet</a>.</p>'+
+    '<p class="mini">© <a href="https://www.openstreetmap.org/copyright">Colaboradores de OpenStreetMap</a> · ODbL. Consulta de edificios y lugares por Overpass. Al buscar bares se envían el texto y el municipio seleccionado a Photon (Komoot). Geometría también a partir de <a href="https://www.catastro.hacienda.gob.es/webinspire/index.html">D. G. del Catastro · INSPIRE</a>, sin validez catastral. <a href="https://www.scne.es/productos.html#CartoCiudad">CC BY 4.0 CartoCiudad</a>. Ortofotos PNOA y terreno MDT05 derivado del PNOA-LiDAR © <a href="https://www.ign.es/">IGN</a> · CC BY 4.0. Predicción de <a href="https://open-meteo.com/">Open-Meteo</a> · CC BY 4.0. <a href="https://www.geoapify.com/">Powered by Geoapify</a> si está configurado. <a href="./vendor/LEAFLET-LICENSE.txt">Leaflet</a>.</p>'+
     '<p class="mini">Los modelos solares de <a href="./datos/sol/indice.json">Madrid</a> y <a href="./datos/sol-santiago/indice.json">Santiago</a> se han elaborado a partir de datos de la Dirección General del Catastro del Ministerio de Hacienda, titular de la información original. Edición de 21/08/2026. Volúmenes simplificados con alturas estimadas de 3 m por planta. Sin validez catastral.</p>'+
     '<p class="mini">Locales del centro de Santiago · <a href="./datos/bares-santiago.bin" download>extracto independiente</a> de 27/12/2026, © colaboradores de OpenStreetMap, <a href="https://opendatacommons.org/licenses/odbl/1-0/">ODbL 1.0</a>.</p>'+
     '<p class="mini">Hora local de España peninsular y Canarias. Fuera de España se usa la zona del dispositivo. Versión web 2.0.</p>');
